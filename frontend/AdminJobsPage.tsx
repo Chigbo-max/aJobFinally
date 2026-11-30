@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, BriefcaseBusiness, Check, KeyRound, Plus, Power, RefreshCw, Trash2, X } from 'lucide-react';
 import { Header } from './components/Header';
+import { apiUrl } from './services/apiConfig';
 import './adminJobs.css';
 
 type JobPost = {
@@ -31,7 +32,7 @@ export function AdminJobsPage() {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch('/api/admin/job-posts', { headers: { authorization: `Bearer ${authToken}` } });
+      const response = await fetch(apiUrl('admin/job-posts'), { headers: { authorization: `Bearer ${authToken}` } });
       const data = await response.json() as { jobs?: JobPost[]; message?: string };
       if (!response.ok) throw new Error(data.message || 'Could not load job posts.');
       setJobs(data.jobs || []);
@@ -60,7 +61,7 @@ export function AdminJobsPage() {
     setError('');
     setNotice('');
     try {
-      const response = await fetch('/api/admin/job-posts', {
+      const response = await fetch(apiUrl('admin/job-posts'), {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(form),
@@ -81,7 +82,7 @@ export function AdminJobsPage() {
     setError('');
     setNotice('');
     try {
-      const response = await fetch(`/api/admin/job-posts/${job._id}`, {
+      const response = await fetch(apiUrl(`admin/job-posts/${job._id}`), {
         method: 'PATCH',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({ active: !job.active }),
@@ -99,7 +100,7 @@ export function AdminJobsPage() {
     setError('');
     setNotice('');
     try {
-      const response = await fetch(`/api/admin/job-posts/${job._id}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
+      const response = await fetch(apiUrl(`admin/job-posts/${job._id}`), { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
       const data = await response.json() as { message?: string };
       if (!response.ok) throw new Error(data.message || 'Could not delete this job post.');
       setJobs((current) => current.filter((item) => item._id !== job._id));

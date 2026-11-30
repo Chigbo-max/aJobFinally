@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, BriefcaseBusiness, Check, Clock3, FileText, MapPin, Search, ShieldCheck, Upload, X } from 'lucide-react';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
+import { apiUrl } from './services/apiConfig';
 import './publicJobs.css';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -19,7 +20,7 @@ export function PublicJobsPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/jobs/open', { signal: controller.signal })
+    fetch(apiUrl('jobs/open'), { signal: controller.signal })
       .then(async (response) => {
         const data = await response.json() as { jobs?: PublicJob[]; message?: string };
         if (!response.ok) throw new Error(data.message || 'Job postings are temporarily unavailable.');
@@ -79,7 +80,7 @@ function ApplicationDialog({ job, onClose, onSubmitted }: { job: PublicJob; onCl
     body.set('consent', String(consent));
     body.set('cv', file);
     try {
-      const response = await fetch('/api/cv-submissions', { method: 'POST', body });
+      const response = await fetch(apiUrl('cv-submissions'), { method: 'POST', body });
       const result = await response.json() as { message?: string; confirmationEmailSent?: boolean };
       if (!response.ok) throw new Error(result.message || 'Could not submit your application.');
       onSubmitted(email, result.confirmationEmailSent === true);

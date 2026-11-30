@@ -4,6 +4,7 @@ import './candidate.css';
 import './candidateComponents.css';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
+import { apiUrl } from './services/apiConfig';
 
 type Mode = 'login' | 'register' | 'dashboard';
 type CandidateSubmission = { id: string; targetRole: string; status: string; result?: Record<string, unknown>; error?: string; createdAt: string; processedAt?: string };
@@ -22,7 +23,7 @@ export function CandidatePage({ initialMode }: { initialMode: 'login' | 'registe
   const loadDashboard = async (sessionToken: string) => {
     setLoading(true);
     try {
-      const response = await fetch('/api/candidate/dashboard', { headers: { authorization: `Bearer ${sessionToken}` } });
+      const response = await fetch(apiUrl('candidate/dashboard'), { headers: { authorization: `Bearer ${sessionToken}` } });
       const data = await response.json() as CandidateDashboard & { message?: string };
       if (!response.ok) throw new Error(data.message || 'Could not load your dashboard.');
       setDashboard(data);
@@ -46,7 +47,7 @@ export function CandidatePage({ initialMode }: { initialMode: 'login' | 'registe
     setError('');
     const registering = mode === 'register';
     try {
-      const response = await fetch(`/api/auth/${registering ? 'register' : 'login'}`, {
+      const response = await fetch(apiUrl(`auth/${registering ? 'register' : 'login'}`), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(registering ? { inviteToken: queryToken, password } : { email, password }),
@@ -62,7 +63,7 @@ export function CandidatePage({ initialMode }: { initialMode: 'login' | 'registe
   };
 
   const signOut = async () => {
-    await fetch('/api/auth/logout', { method: 'POST', headers: { authorization: `Bearer ${token}` } }).catch(() => undefined);
+    await fetch(apiUrl('auth/logout'), { method: 'POST', headers: { authorization: `Bearer ${token}` } }).catch(() => undefined);
     sessionStorage.removeItem('candidateToken');
     setToken('');
     setDashboard(null);

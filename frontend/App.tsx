@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowDownToLine, ArrowRight, BriefcaseBusiness, Check, Clock3, FileText, KeyRound, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import type { Dashboard } from '../shared/types';
 import { Footer } from './components/Footer';
+import { apiUrl } from './services/apiConfig';
 import { useGetDashboardQuery } from './services/api';
 import './liveDashboard.css';
 
@@ -18,7 +19,7 @@ export function App() {
     if (!nextToken) return;
     setLoginError('');
     try {
-      const response = await fetch('/api/dashboard', { headers: { authorization: `Bearer ${nextToken}` } });
+      const response = await fetch(apiUrl('dashboard'), { headers: { authorization: `Bearer ${nextToken}` } });
       const result = await response.json() as { message?: string };
       if (!response.ok) throw new Error(result.message || 'Could not verify admin access.');
       sessionStorage.setItem('adminToken', nextToken);
