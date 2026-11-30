@@ -3,4 +3,5 @@ dist/
 dist-server/
 .npm-cache/
 .env
+.env.example
 .DS_Store
