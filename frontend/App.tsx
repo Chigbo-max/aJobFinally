@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowDownToLine, ArrowRight, BriefcaseBusiness, Check, Clock3, FileText, KeyRound, RefreshCw, ShieldAlert, X } from 'lucide-react';
-import type { Dashboard } from '../shared/types';
+import type { Dashboard } from './types';
 import { Footer } from './components/Footer';
 import { apiUrl } from './services/apiConfig';
 import { useGetDashboardQuery } from './services/api';

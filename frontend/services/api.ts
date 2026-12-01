@@ -1,5 +1,5 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import type { Dashboard } from '../../shared/types';
+import type { Dashboard } from '../types';
 import { API_BASE_URL } from './apiConfig';
 
 export const api = createApi({

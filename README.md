@@ -17,9 +17,9 @@ npm run dev
 
 The React app runs at `http://localhost:5173` and proxies API requests to the Node server at `http://localhost:4000`.
 
-Frontend entrypoint and tooling live in `frontend/` (`index.html`, `vite.config.ts`, and `tsconfig.json`). Root `package.json` coordinates the frontend and backend scripts; production frontend assets are built into root `dist/` for Express to serve.
+Frontend entrypoint and tooling live in `frontend/` (`index.html`, `vite.config.ts`, and `tsconfig.json`). The root `package.json` coordinates local development; `frontend/` and `backend/` also have independent package manifests and lockfiles for separate deployments.
 
-Copy `backend/.env.example` to `backend/.env` and set the Atlas URI, webhook URL, callback URL, Gmail OAuth2 credentials, and separate random secrets before accepting real submissions. These values are server-only. On Render, add the same settings as service environment variables. The backend loads `backend/.env` first; a root `.env` is still accepted as a fallback for existing deployments. `N8N_CALLBACK_URL` must be reachable by n8n; for local development, expose the backend through a secure tunnel. The backend can start without `MONGODB_URI` for non-submission routes, but CV submissions and callbacks return `503` until Atlas is connected.
+Set the backend variables in `backend/.env` for local development or in the backend platform's environment settings: `MONGODB_URI`, `ADMIN_TOKEN`, `N8N_CV_WEBHOOK_URL`, `N8N_CALLBACK_URL`, `N8N_CALLBACK_SECRET`, `APP_PUBLIC_URL`, `GMAIL_USER`, `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET`, `GMAIL_OAUTH_REFRESH_TOKEN`, and `FRONTEND_ORIGIN`. These values are server-only. The backend loads `backend/.env` first; a root `.env` is also accepted as a fallback. `N8N_CALLBACK_URL` must be reachable by n8n; for local development, expose the backend through a secure tunnel. The backend can start without `MONGODB_URI` for non-submission routes, but CV submissions and callbacks return `503` until Atlas is connected.
 
 ## CV submission and n8n
 
@@ -60,7 +60,29 @@ Example local development setup (keep credentials in `backend/.env` rather than 
 N8N_CV_WEBHOOK_URL=https://your-n8n-host/webhook/your-webhook-id npm run dev
 ```
 
-For deployment, build with `npm run build`, set `N8N_CV_WEBHOOK_URL`, and run `npm start`. The backend serves the built app and API on `PORT` (defaults to `4000`).
+## Deploy frontend and backend separately
+
+The two folders are standalone npm projects. Configure each platform's service root to the matching folder so it installs from that folder's `package.json` and lockfile.
+
+### Frontend
+
+- Root directory: `frontend`
+- Build command: `npm ci && npm run build`
+- Static publish directory: `dist`
+- Set the build-time variable `VITE_API_BASE_URL` to the backend's public URL followed by `/api`, for example `https://your-backend.example.com/api`.
+- Configure the static host's SPA fallback so routes such as `/candidate/login` serve `index.html`.
+
+The frontend API URL is embedded at build time, so rebuild after changing it. Set `VITE_API_BASE_URL` in `frontend/.env` for local development or in the frontend platform's build environment. Locally, `/api` uses the Vite dev proxy; `VITE_API_PROXY_TARGET` can override its default of `http://localhost:4000`.
+
+### Backend
+
+- Root directory: `backend`
+- Build command: `npm ci && npm run build`
+- Start command: `npm start`
+- Set `FRONTEND_ORIGIN` to the frontend's exact public origin (scheme and host, no path). Multiple origins can be comma-separated.
+- Set the backend secrets and service configuration listed above as environment variables. Let the platform provide `PORT` (the local default is `4000`).
+
+The backend serves the API only; the frontend platform serves the static site. Set `APP_PUBLIC_URL` to the frontend's public URL so candidate invitation links point to the deployed site.
 
 ## API
 

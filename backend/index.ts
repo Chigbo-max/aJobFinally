@@ -12,10 +12,12 @@ import { dashboardRoutes } from './routes/dashboardRoutes.js';
 import { jobPostRoutes } from './routes/jobPostRoutes.js';
 import { systemRoutes } from './routes/systemRoutes.js';
 
-dotenv.config({ path: [resolve(process.cwd(), 'backend/.env'), resolve(process.cwd(), '.env')] });
+dotenv.config();
+dotenv.config({ path: resolve(process.cwd(), '../.env') });
 
 const app = express();
-app.use(cors());
+const frontendOrigins = process.env.FRONTEND_ORIGIN?.split(',').map((origin) => origin.trim()).filter(Boolean);
+app.use(cors({ origin: frontendOrigins?.length ? frontendOrigins : '*' }));
 app.use(express.json({ limit: '300kb' }));
 
 app.use('/api', systemRoutes);
@@ -39,10 +41,6 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
 	console.error('Unhandled API error', error);
 	return res.status(500).json({ message: 'Something went wrong. Please try again.' });
 });
-
-const buildDirectory = resolve(process.cwd(), 'dist');
-app.use(express.static(buildDirectory));
-app.get(/.*/, (_req, res) => res.sendFile(resolve(buildDirectory, 'index.html')));
 
 const port = Number(process.env.PORT ?? 4000);
 
