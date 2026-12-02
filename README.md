@@ -25,34 +25,105 @@ Set the backend variables in `backend/.env` for local development or in the back
 
 The public job board is at `/`; visitors can browse active roles and apply directly to a selected job. The admin operations dashboard is at `/dashboard`, and admins manage job posts at `/admin` using the backend's `ADMIN_TOKEN`. Candidate sign-in and invite-based registration are at `/candidate/login` and `/candidate/register`. Create/publish an active job before visitors can apply; paused roles disappear from the public board. The dashboard reads real job and CV submission records from Atlas and shows an explicit unavailable state if Atlas is disconnected.
 
-Set `N8N_CV_WEBHOOK_URL` in the environment where the backend runs to the production webhook URL for an n8n **Webhook** node. For local testing, use the node's test URL while the workflow is listening. CV submissions are sent as `multipart/form-data` with these fields:
+### Backend to n8n: CV submission webhook
+
+Set `N8N_CV_WEBHOOK_URL` in the backend environment to the production URL of an n8n **Webhook** node. For local testing, use the node's test URL while the workflow is listening.
+
+The backend sends **POST** with `multipart/form-data`. The `cv` field is a binary file; the other fields are text:
 
 - `submissionId` - unique submission reference
-- `fullName`, `email`, `jobPostId`, `targetRole`, `jobPost`, `consent`
+- `fullName` - applicant's name
+- `email` - applicant's email address
+- `jobPostId` - selected role's database ID
+- `targetRole` - canonical role title
+- `jobPost` - JSON string containing `title`, `company`, `description`, `location`, and `employmentType`
+- `consent` - the string `"true"`
 - `cv` - the uploaded PDF or DOCX file, received by n8n as binary data
+- `callbackUrl` - included only when the backend's `N8N_CALLBACK_URL` is configured
 
-`jobPostId` identifies the selected role, `targetRole` is its canonical title, and `jobPost` is a JSON string containing the saved title, company, description, location, and employment type. The backend resolves these values from MongoDB, so clients cannot supply arbitrary screening criteria.
+The backend resolves the job fields from MongoDB, so clients cannot supply arbitrary screening criteria. The n8n Webhook workflow must return a **2xx** HTTP response to confirm receipt; the response body is not used. Return it promptly after accepting the request rather than waiting for a long screening workflow. The backend waits up to 15 seconds for this response and treats non-2xx responses or timeouts as a failed delivery.
 
-The API accepts one PDF or DOCX up to 10 MB, requires name, valid email, and processing consent, and persists the submission record in Atlas before calling n8n. The file is forwarded from memory and is not stored in Atlas. Configure the n8n workflow to respond with a successful HTTP status.
-
-After n8n accepts the submission, the backend sends the applicant a confirmation using Nodemailer over Gmail SMTP. The message includes the role, submission reference, and next step: a single-use, seven-day account invitation for first-time applicants or the sign-in page for existing candidates. The invitation is stored hashed in Atlas. Candidate accounts use salted scrypt password hashes and expiring bearer sessions. Candidate progress is private to the signed-in candidate; the dashboard also shows aggregate platform submission, completion, and active-role counts. n8n only handles CV screening and should not send a duplicate confirmation email.
-
-Gmail SMTP uses OAuth2, not an account password or App Password. Create OAuth credentials in Google Cloud, enable the Gmail API, configure the OAuth consent screen, and authorize the sender account with the `https://mail.google.com/` scope. Generate a refresh token for that account, then set `GMAIL_USER`, `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET`, and `GMAIL_OAUTH_REFRESH_TOKEN`. Keep the client secret and refresh token private; store them as Render environment variables for deployment. Gmail SMTP has account sending limits and is best suited to modest volume; consider a transactional email service if sending volume grows.
-
-To report workflow progress/results, add an HTTP Request node in n8n that posts JSON to the provided `callbackUrl`. Send the `N8N_CALLBACK_SECRET` value in the `x-n8n-callback-secret` header. The request body must include `submissionId` and one of the supported statuses; `result` is an optional JSON object (up to 256 KB), and `error` is an optional message for failed workflows:
+After n8n returns 2xx, the backend responds to the frontend with **202 Accepted**, for example:
 
 ```json
 {
-	"submissionId": "the-submissionId-from-the-incoming-webhook",
-	"status": "completed",
-	"result": {
-		"profile": { "role": "Product designer", "skills": ["Research", "Figma"] },
-		"matches": []
-	}
+  "message": "Your application was received. Your confirmation email is being sent separately.",
+  "submissionId": "258d2a89-bc91-4cff-be5a-481e60bd02c7",
+  "confirmationEmailSent": false,
+  "confirmationEmailStatus": "pending"
 }
 ```
 
-Supported statuses are `processing`, `completed`, and `failed`. Callbacks are authenticated, duplicate updates are safe, and terminal statuses cannot be overwritten by later callbacks. The callback endpoint is `POST /api/cv-submissions/n8n-callback`.
+The API accepts one PDF or DOCX up to 10 MB, requires name, valid email, and processing consent, and persists the submission record in Atlas before calling n8n. The file is forwarded from memory and is not stored in Atlas. Configure the n8n workflow to respond with a successful HTTP status.
+
+After n8n accepts the submission, the backend responds to the applicant and sends the confirmation email asynchronously using Nodemailer over Gmail SMTP. Email delivery therefore does not delay the submission receipt; the confirmation-email status is saved to Atlas, and a delivery failure is logged without undoing an accepted application. The message includes the role, submission reference, and next step: a single-use, seven-day account invitation for first-time applicants or the sign-in page for existing candidates. The invitation is stored hashed in Atlas. Candidate accounts use salted scrypt password hashes and expiring bearer sessions. Candidate progress is private to the signed-in candidate; the dashboard also shows aggregate platform submission, completion, and active-role counts. n8n only handles CV screening and should not send a duplicate confirmation email.
+
+Gmail SMTP uses OAuth2, not an account password or App Password. Create OAuth credentials in Google Cloud, enable the Gmail API, configure the OAuth consent screen, and authorize the sender account with the `https://mail.google.com/` scope. Generate a refresh token for that account, then set `GMAIL_USER`, `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET`, and `GMAIL_OAUTH_REFRESH_TOKEN`. Keep the client secret and refresh token private; store them as Render environment variables for deployment. Gmail SMTP has account sending limits and is best suited to modest volume; consider a transactional email service if sending volume grows.
+
+### n8n to backend: workflow status callback
+
+The `callbackUrl` delivered with the CV submission is the full backend callback endpoint. Configure an n8n **HTTP Request** node to send **POST** to that URL. Do not send this request to the frontend host.
+
+Set the request headers:
+
+```text
+Content-Type: application/json
+x-n8n-callback-secret: <same value as backend N8N_CALLBACK_SECRET>
+```
+
+In the backend environment, set `N8N_CALLBACK_URL` to the full public callback endpoint, for example `https://your-backend.example.com/api/cv-submissions/n8n-callback`, and set `N8N_CALLBACK_SECRET` to a private random secret. Configure n8n to use that same secret in the header. The endpoint accepts one JSON object, **not an array**. Use the `submissionId` from the incoming webhook payload.
+
+Report a workflow start or progress update with `processing`:
+
+```json
+{
+  "submissionId": "{{ $json.submissionId }}",
+  "status": "processing",
+  "result": {
+    "stage": "cv_received"
+  }
+}
+```
+
+Report successful completion with `completed` and an optional result object:
+
+```json
+{
+  "submissionId": "{{ $json.submissionId }}",
+  "status": "completed",
+  "result": {
+    "profile": {
+      "role": "Product designer",
+      "skills": ["Research", "Figma"]
+    },
+    "matches": []
+  }
+}
+```
+
+Report an unsuccessful workflow with `failed` and an optional error message:
+
+```json
+{
+  "submissionId": "{{ $json.submissionId }}",
+  "status": "failed",
+  "error": "Could not extract text from the uploaded CV."
+}
+```
+
+`submissionId` is required. `status` must be `processing`, `completed`, or `failed`. `result`, when supplied, must be a JSON object no larger than 256 KB; `error`, when supplied, must be a string of at most 1,000 characters. Send `error` with `failed`; completed and processing updates clear any previous error. `completed` and `failed` are terminal: a later conflicting callback receives `409`. Repeating a callback for the same terminal status returns `200` with `"message": "Callback already applied."` and does not reapply its payload.
+
+A successful update returns **200 OK**:
+
+```json
+{
+  "message": "Submission updated.",
+  "submissionId": "258d2a89-bc91-4cff-be5a-481e60bd02c7",
+  "status": "completed"
+}
+```
+
+The callback endpoint returns JSON errors: `400` for invalid fields or status, `401` for a missing or incorrect secret, `404` for an unknown submission, `409` for a conflicting terminal status, `413` when `result` exceeds 256 KB, and `503` when callback authentication is not configured or submission storage is unavailable. The endpoint is `POST /api/cv-submissions/n8n-callback`.
 
 Example local development setup (keep credentials in `backend/.env` rather than shell history):
 

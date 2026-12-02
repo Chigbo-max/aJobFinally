@@ -9,6 +9,7 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const ACCEPTED_TYPES = new Set(['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']);
 
 type PublicJob = { _id: string; title: string; company: string; description: string; location: string; employmentType: string; createdAt: string };
+type ApplicationReceipt = { email: string; submissionId: string; confirmationEmailStatus: 'pending' | 'sent' | 'failed' };
 
 export function PublicJobsPage() {
   const [jobs, setJobs] = useState<PublicJob[]>([]);
@@ -16,7 +17,7 @@ export function PublicJobsPage() {
   const [loadError, setLoadError] = useState('');
   const [query, setQuery] = useState('');
   const [selectedJob, setSelectedJob] = useState<PublicJob | null>(null);
-  const [receipt, setReceipt] = useState<{ email: string; emailSent: boolean } | null>(null);
+  const [receipt, setReceipt] = useState<ApplicationReceipt | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -45,12 +46,12 @@ export function PublicJobsPage() {
       <section className="candidate-callout"><span className="candidate-callout-icon"><FileText /></span><div><strong>Already applied?</strong><p>Sign in to follow your application status and screening results.</p></div><a href="/candidate/login">Candidate sign in <ArrowRight /></a></section>
     </main>
     <Footer />
-    {selectedJob && <ApplicationDialog job={selectedJob} onClose={() => setSelectedJob(null)} onSubmitted={(email, emailSent) => { setSelectedJob(null); setReceipt({ email, emailSent }); }} />}
-    {receipt && <div className="submission-toast" role="status"><Check /><span>{receipt.emailSent ? `Application received. Check ${receipt.email} for confirmation and next steps.` : 'Application received, but the confirmation email could not be sent. Please contact the team if it does not appear in your candidate portal.'}</span><button aria-label="Dismiss" onClick={() => setReceipt(null)}><X /></button></div>}
+    {selectedJob && <ApplicationDialog job={selectedJob} onClose={() => setSelectedJob(null)} onSubmitted={(applicationReceipt) => { setSelectedJob(null); setReceipt(applicationReceipt); }} />}
+    {receipt && <div className="submission-toast" role="status"><Check /><span>{receipt.confirmationEmailStatus === 'sent' ? `Application received. Check ${receipt.email} for confirmation and next steps. Reference: ${receipt.submissionId}` : receipt.confirmationEmailStatus === 'pending' ? `Application received. Your confirmation email is being sent separately. Save this reference: ${receipt.submissionId}` : `Application received, but the confirmation email could not be sent. Save this reference: ${receipt.submissionId}`}</span><button aria-label="Dismiss" onClick={() => setReceipt(null)}><X /></button></div>}
   </div>;
 }
 
-function ApplicationDialog({ job, onClose, onSubmitted }: { job: PublicJob; onClose: () => void; onSubmitted: (email: string, confirmationEmailSent: boolean) => void }) {
+function ApplicationDialog({ job, onClose, onSubmitted }: { job: PublicJob; onClose: () => void; onSubmitted: (receipt: ApplicationReceipt) => void }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [fullName, setFullName] = useState('');
@@ -81,9 +82,14 @@ function ApplicationDialog({ job, onClose, onSubmitted }: { job: PublicJob; onCl
     body.set('cv', file);
     try {
       const response = await fetch(apiUrl('cv-submissions'), { method: 'POST', body });
-      const result = await response.json() as { message?: string; confirmationEmailSent?: boolean };
+      const result = await response.json() as { message?: string; submissionId?: string; confirmationEmailSent?: boolean; confirmationEmailStatus?: ApplicationReceipt['confirmationEmailStatus'] };
       if (!response.ok) throw new Error(result.message || 'Could not submit your application.');
-      onSubmitted(email, result.confirmationEmailSent === true);
+      if (!result.submissionId) throw new Error('Your application may have been received, but we could not retrieve its reference.');
+      onSubmitted({
+        email,
+        submissionId: result.submissionId,
+        confirmationEmailStatus: result.confirmationEmailStatus ?? (result.confirmationEmailSent ? 'sent' : 'failed'),
+      });
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'Could not submit your application.');
     } finally { setSubmitting(false); }

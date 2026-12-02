@@ -9,6 +9,34 @@ import { sendApplicationConfirmation } from '../services/mailer.js';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const sendConfirmationInBackground = async (details: {
+  to: string;
+  fullName: string;
+  jobTitle: string;
+  submissionId: string;
+  accountUrl: string;
+  hasAccount: boolean;
+}) => {
+  let emailSent = false;
+  try {
+    await sendApplicationConfirmation(details);
+    emailSent = true;
+  } catch (mailError) {
+    console.error('Application accepted but confirmation email could not be sent:', mailError instanceof Error ? mailError.message : 'Unknown mail error');
+  }
+
+  try {
+    await CvSubmission.updateOne({ submissionId: details.submissionId }, {
+      $set: {
+        confirmationEmailStatus: emailSent ? 'sent' : 'failed',
+        ...(emailSent ? { confirmationEmailSentAt: new Date() } : {}),
+      },
+    });
+  } catch (updateError) {
+    console.error('Could not update confirmation email status:', updateError instanceof Error ? updateError.message : 'Unknown database error');
+  }
+};
+
 export const submitCv = async (req: Request, res: Response) => {
   if (!isDatabaseConnected()) return res.status(503).json({ message: 'CV submissions are temporarily unavailable.' });
 
@@ -108,30 +136,19 @@ export const submitCv = async (req: Request, res: Response) => {
       return res.status(502).json({ message: 'We could not deliver your CV. Please try again.' });
     }
     await CvSubmission.updateOne({ submissionId, status: 'queued' }, { $set: { status: 'processing' } });
-    let confirmationEmailSent = false;
-    try {
-      await sendApplicationConfirmation({
-        to: normalizedEmail,
-        fullName: fullName.trim(),
-        jobTitle: jobPost.title,
-        submissionId,
-        accountUrl,
-        hasAccount: Boolean(existingCandidate),
-      });
-      confirmationEmailSent = true;
-      await CvSubmission.updateOne({ submissionId }, {
-        $set: { confirmationEmailStatus: 'sent', confirmationEmailSentAt: new Date() },
-      });
-    } catch (mailError) {
-      console.error('Application accepted but confirmation email could not be sent:', mailError instanceof Error ? mailError.message : 'Unknown mail error');
-      await CvSubmission.updateOne({ submissionId }, { $set: { confirmationEmailStatus: 'failed' } });
-    }
-    return res.status(202).json({
-      message: confirmationEmailSent
-        ? 'Your application was received. Check your email for confirmation and next steps.'
-        : 'Your application was received, but we could not send the confirmation email. Please save your application reference.',
+    void sendConfirmationInBackground({
+      to: normalizedEmail,
+      fullName: fullName.trim(),
+      jobTitle: jobPost.title,
       submissionId,
-      confirmationEmailSent,
+      accountUrl,
+      hasAccount: Boolean(existingCandidate),
+    });
+    return res.status(202).json({
+      message: 'Your application was received. Your confirmation email is being sent separately.',
+      submissionId,
+      confirmationEmailSent: false,
+      confirmationEmailStatus: 'pending',
     });
   } catch {
     await CvSubmission.updateOne({ submissionId, status: 'queued' }, {
