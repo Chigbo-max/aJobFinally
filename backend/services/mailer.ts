@@ -35,6 +35,7 @@ const getTransporter = () => {
   return { transporter, user };
 };
 
+
 export const sendMail = async (options: Omit<SendMailOptions, 'from'>) => {
   const { transporter: mailTransporter, user } = getTransporter();
   return mailTransporter.sendMail({
@@ -84,8 +85,18 @@ export const sendApplicationConfirmation = async ({
       `Application reference: ${submissionId}`,
       '',
       'Thank you,',
+      '',
       'The aJobFinally team',
     ].join('\n'),
-    html: `<div style="font-family:Arial,sans-serif;color:#20382e;line-height:1.6;max-width:560px;margin:0 auto"><h1 style="font-size:22px">Application received</h1><p>Hello ${greetingName},</p><p>We received your application for <strong>${safeJobTitle}</strong>. Our team will review your CV and update your application status as it progresses.</p><p><a href="${safeAccountUrl}" style="display:inline-block;background:#b8d85c;color:#1c3428;padding:12px 18px;text-decoration:none;border-radius:4px;font-weight:bold">${action}</a></p><p style="color:#66776d;font-size:13px">Application reference: ${escapeHtml(submissionId)}</p><p>Thank you,<br />The aJobFinally team</p></div>`,
+    html: `
+      <div style="font-family:Arial,sans-serif;color:#20382e;line-height:1.6;max-width:560px;margin:0 auto">
+        <h1 style="margin:0 0 20px;font-size:22px">Application received</h1>
+        <p style="margin:0 0 16px">Hello ${greetingName},</p>
+        <p style="margin:0 0 20px">We received your application for <strong>${safeJobTitle}</strong>. Our team will review your CV and update your application status as it progresses.</p>
+        <p style="margin:0 0 20px"><a href="${safeAccountUrl}" style="display:inline-block;background:#b8d85c;color:#1c3428;padding:12px 18px;text-decoration:none;border-radius:4px;font-weight:bold">${action}</a></p>
+        <p style="margin:0 0 20px;color:#66776d;font-size:13px">Application reference: ${escapeHtml(submissionId)}</p>
+        <p style="margin:0">Thank you,<br /><br />The aJobFinally team</p>
+      </div>
+    `,
   });
 };

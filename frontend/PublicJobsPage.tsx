@@ -47,7 +47,7 @@ export function PublicJobsPage() {
     </main>
     <Footer />
     {selectedJob && <ApplicationDialog job={selectedJob} onClose={() => setSelectedJob(null)} onSubmitted={(applicationReceipt) => { setSelectedJob(null); setReceipt(applicationReceipt); }} />}
-    {receipt && <div className="submission-toast" role="status"><Check /><span>{receipt.confirmationEmailStatus === 'sent' ? `Application received. Check ${receipt.email} for confirmation and next steps. Reference: ${receipt.submissionId}` : receipt.confirmationEmailStatus === 'pending' ? `Application received. Your confirmation email is being sent separately. Save this reference: ${receipt.submissionId}` : `Application received, but the confirmation email could not be sent. Save this reference: ${receipt.submissionId}`}</span><button aria-label="Dismiss" onClick={() => setReceipt(null)}><X /></button></div>}
+    {receipt && <div className="submission-toast" role="status"><Check /><span>{receipt.confirmationEmailStatus === 'sent' ? `Application received. Check ${receipt.email} for confirmation and next steps. Reference: ${receipt.submissionId}` : receipt.confirmationEmailStatus === 'pending' ? `Application received. Your confirmation email will be sent to your mailbox. Save this reference: ${receipt.submissionId}` : `Application received, but the confirmation email could not be sent. Save this reference: ${receipt.submissionId}`}</span><button aria-label="Dismiss" onClick={() => setReceipt(null)}><X /></button></div>}
   </div>;
 }
 

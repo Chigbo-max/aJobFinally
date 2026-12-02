@@ -70,7 +70,7 @@ export function CandidatePage({ initialMode }: { initialMode: 'login' | 'registe
     setMode('login');
   };
 
-  if (mode === 'dashboard' && dashboard) return <div className="candidate-page"><Header variant="candidate"><button className="candidate-signout" onClick={signOut}><LogOut /> Sign out</button></Header><main className="candidate-main"><div className="candidate-welcome"><div><p className="candidate-eyebrow">CANDIDATE PORTAL</p><h1>Welcome back, {dashboard.candidate.fullName.split(' ')[0]}.</h1><p>Your applications and screening progress, all in one place.</p></div><button className="candidate-refresh" onClick={() => void loadDashboard(token)} disabled={loading}><RefreshCw /> Refresh</button></div><section className="candidate-metrics"><CandidateMetric label="Your applications" value={dashboard.submissions.length} icon={<BriefcaseBusiness />} /><CandidateMetric label="Platform applications" value={dashboard.platform.totalSubmissions} icon={<UserRound />} /><CandidateMetric label="Completed screenings" value={dashboard.platform.completedSubmissions} icon={<Check />} /><CandidateMetric label="Open roles" value={dashboard.platform.activeJobs} icon={<Clock3 />} /></section><section className="candidate-submissions"><div className="candidate-section-heading"><div><h2>Your applications</h2><p>Screening status and results</p></div><span>{dashboard.submissions.length}</span></div>{dashboard.submissions.length === 0 ? <div className="candidate-empty"><BriefcaseBusiness /><strong>No applications linked yet</strong><p>When you apply with this email address, your applications will appear here.</p><a href="/">Browse open jobs <ArrowRight /></a></div> : <div className="candidate-application-list">{dashboard.submissions.map((submission) => <article className="candidate-application" key={submission.id}><div className="candidate-app-top"><div><h3>{submission.targetRole}</h3><small>Applied {relativeDate(submission.createdAt)}</small></div><span className={`candidate-status status-${submission.status}`}>{submission.status}</span></div>{submission.error && <p className="candidate-result-error">{submission.error}</p>}{submission.result && <div className="candidate-result"><h4>Screening results</h4><pre>{JSON.stringify(submission.result, null, 2)}</pre></div>}</article>)}</div>}</section><p className="candidate-email-note"><ShieldCheck /> Signed in as {dashboard.candidate.email}</p></main><Footer variant="candidate" /></div>;
+  if (mode === 'dashboard' && dashboard) return <div className="candidate-page"><Header variant="candidate"><button className="candidate-signout" onClick={signOut}><LogOut /> Sign out</button></Header><main className="candidate-main"><div className="candidate-welcome"><div><p className="candidate-eyebrow">CANDIDATE PORTAL</p><h1>Welcome back, {dashboard.candidate.fullName.split(' ')[0]}.</h1><p>Your applications and screening progress, all in one place.</p></div><button className="candidate-refresh" onClick={() => void loadDashboard(token)} disabled={loading}><RefreshCw /> Refresh</button></div><section className="candidate-metrics"><CandidateMetric label="Your applications" value={dashboard.submissions.length} icon={<BriefcaseBusiness />} /><CandidateMetric label="Platform applications" value={dashboard.platform.totalSubmissions} icon={<UserRound />} /><CandidateMetric label="Completed screenings" value={dashboard.platform.completedSubmissions} icon={<Check />} /><CandidateMetric label="Open roles" value={dashboard.platform.activeJobs} icon={<Clock3 />} /></section><section className="candidate-submissions"><div className="candidate-section-heading"><div><h2>Your applications</h2><p>Screening status and results</p></div><span>{dashboard.submissions.length}</span></div>{dashboard.submissions.length === 0 ? <div className="candidate-empty"><BriefcaseBusiness /><strong>No applications linked yet</strong><p>When you apply with this email address, your applications will appear here.</p><a href="/">Browse open jobs <ArrowRight /></a></div> : <div className="candidate-application-list">{dashboard.submissions.map((submission) => <article className="candidate-application" key={submission.id}><div className="candidate-app-top"><div><h3>{submission.targetRole}</h3><small>Applied {relativeDate(submission.createdAt)}</small></div><span className={`candidate-status status-${submission.status}`}>{submission.status}</span></div>{submission.error && <p className="candidate-result-error">{submission.error}</p>}{submission.result && <div className="candidate-result"><h4>{submission.status === 'processing' ? 'Workflow update' : 'Screening results'}</h4><ResultFields value={submission.result} /></div>}</article>)}</div>}</section><p className="candidate-email-note"><ShieldCheck /> Signed in as {dashboard.candidate.email}</p></main><Footer variant="candidate" /></div>;
 
   return <div className="candidate-auth-page">
     <Header><nav><a href="/">Browse jobs <ArrowRight /></a></nav></Header>
@@ -83,6 +83,37 @@ export function CandidatePage({ initialMode }: { initialMode: 'login' | 'registe
 
 function CandidateMetric({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) {
   return <article className="candidate-metric"><div><span>{label}</span><strong>{value}</strong></div><i>{icon}</i></article>;
+}
+
+function ResultFields({ value }: { value: Record<string, unknown> }) {
+  const entries = Object.entries(value);
+  if (entries.length === 0) return <p className="candidate-result-empty">No details available.</p>;
+
+  return <dl className="candidate-result-fields">{entries.map(([key, item]) => <div className="candidate-result-field" key={key}>
+    <dt>{formatResultLabel(key)}</dt>
+    <dd><ResultValue field={key} value={item} /></dd>
+  </div>)}</dl>;
+}
+
+function ResultValue({ field, value }: { field: string; value: unknown }) {
+  if (value === null) return <>—</>;
+  if (Array.isArray(value)) {
+    return value.length === 0 ? <>None</> : <ul className="candidate-result-list">{value.map((item, index) => <li key={index}>
+      {isRecord(item) ? <ResultFields value={item} /> : <ResultValue field={field} value={item} />}
+    </li>)}</ul>;
+  }
+  if (isRecord(value)) return <ResultFields value={value} />;
+  if (typeof value === 'boolean') return <>{value ? 'Yes' : 'No'}</>;
+  if (typeof value === 'string') return <>{field === 'stage' ? formatResultLabel(value).replace(/^Cv\b/, 'CV') : value}</>;
+  return <>{String(value)}</>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function formatResultLabel(value: string) {
+  return value.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 function relativeDate(value: string) {
