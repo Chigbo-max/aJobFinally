@@ -1,48 +1,103 @@
-import nodemailer, { type SendMailOptions, type Transporter } from 'nodemailer';
+// import nodemailer, { type SendMailOptions, type Transporter } from 'nodemailer';
 
-const gmailHost = 'smtp.gmail.com';
-const gmailPort = 465;
-let transporter: Transporter | undefined;
+// const gmailHost = 'smtp.gmail.com';
+// const gmailPort = 465;
+// let transporter: Transporter | undefined;
 
-export class MailConfigurationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'MailConfigurationError';
+// export class MailConfigurationError extends Error {
+//   constructor(message: string) {
+//     super(message);
+//     this.name = 'MailConfigurationError';
+//   }
+// }
+
+// const getTransporter = () => {
+//   const user = process.env.MAIL_FROM_EMAIL;
+//   const clientId = process.env.GMAIL_OAUTH_CLIENT_ID;
+//   const clientSecret = process.env.GMAIL_OAUTH_CLIENT_SECRET;
+//   const refreshToken = process.env.GMAIL_OAUTH_REFRESH_TOKEN;
+//   if (!user || !clientId || !clientSecret || !refreshToken) {
+//     throw new MailConfigurationError('Gmail OAuth2 SMTP is not configured. Set GMAIL_USER, GMAIL_OAUTH_CLIENT_ID, GMAIL_OAUTH_CLIENT_SECRET, and GMAIL_OAUTH_REFRESH_TOKEN.');
+//   }
+
+//   transporter ??= nodemailer.createTransport({
+//     host: gmailHost,
+//     port: gmailPort,
+//     secure: true,
+//     auth: {
+//       type: 'OAuth2',
+//       user,
+//       clientId,
+//       clientSecret,
+//       refreshToken,
+//     },
+//   });
+//   return { transporter, user };
+// };
+
+
+// export const sendMail = async (options: Omit<SendMailOptions, 'from'>) => {
+//   const { transporter: mailTransporter, user } = getTransporter();
+//   return mailTransporter.sendMail({
+//     ...options,
+//     from: { name: process.env.MAIL_FROM_NAME || 'aJobFinally', address: user },
+//   });
+// };
+
+
+
+
+
+import { Resend } from 'resend';
+
+let resend: Resend | undefined;
+
+const getResendClient = () => {
+  const apiKey = process.env.RESEND_API_KEY;
+
+  if (!apiKey) {
+    throw new Error('RESEND_API_KEY is not configured.');
   }
+
+  resend ??= new Resend(apiKey);
+
+  return resend;
+};
+
+interface MailOptions {
+  to: string | string[];
+  subject: string;
+  text?: string;
+  html?: string;
 }
 
-const getTransporter = () => {
-  const user = process.env.GMAIL_USER;
-  const clientId = process.env.GMAIL_OAUTH_CLIENT_ID;
-  const clientSecret = process.env.GMAIL_OAUTH_CLIENT_SECRET;
-  const refreshToken = process.env.GMAIL_OAUTH_REFRESH_TOKEN;
-  if (!user || !clientId || !clientSecret || !refreshToken) {
-    throw new MailConfigurationError('Gmail OAuth2 SMTP is not configured. Set GMAIL_USER, GMAIL_OAUTH_CLIENT_ID, GMAIL_OAUTH_CLIENT_SECRET, and GMAIL_OAUTH_REFRESH_TOKEN.');
+export const sendMail = async (options: MailOptions) => {
+  const client = getResendClient();
+
+  const fromEmail = process.env.MAIL_FROM_EMAIL;
+
+  if (!fromEmail) {
+    throw new Error('MAIL_FROM_EMAIL is not configured.');
   }
 
-  transporter ??= nodemailer.createTransport({
-    host: gmailHost,
-    port: gmailPort,
-    secure: true,
-    auth: {
-      type: 'OAuth2',
-      user,
-      clientId,
-      clientSecret,
-      refreshToken,
-    },
+  const fromName = process.env.MAIL_FROM_NAME || 'aJobFinally';
+
+  const result = await client.emails.send({
+    from: `${fromName} <${fromEmail}>`,
+    to: Array.isArray(options.to) ? options.to : [options.to],
+    subject: options.subject,
+    html: options.html ?? '',
+    text: options.text ?? '',
   });
-  return { transporter, user };
+
+  if (result.error) {
+    throw new Error(`Email delivery failed: ${result.error.message}`);
+  }
+
+  return result.data;
 };
 
 
-export const sendMail = async (options: Omit<SendMailOptions, 'from'>) => {
-  const { transporter: mailTransporter, user } = getTransporter();
-  return mailTransporter.sendMail({
-    ...options,
-    from: { name: process.env.MAIL_FROM_NAME || 'aJobFinally', address: user },
-  });
-};
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
   '&': '&amp;',
