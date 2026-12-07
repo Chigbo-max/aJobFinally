@@ -5,12 +5,15 @@ import { App } from './App';
 import { AdminJobsPage } from './AdminJobsPage';
 import { CandidatePage } from './CandidatePage';
 import { PublicJobsPage } from './PublicJobsPage';
+import { VerdictPage } from './VerdictPage';
 import './app.css';
 import { store } from './store';
 
 const path = window.location.pathname;
 const view = path.startsWith('/candidate/')
   ? <CandidatePage initialMode={path.endsWith('/register') ? 'register' : 'login'} />
+  : path === '/verdict'
+    ? <VerdictPage />
   : path === '/admin'
     ? <AdminJobsPage />
     : path === '/dashboard'

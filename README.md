@@ -145,6 +145,18 @@ The two folders are standalone npm projects. Configure each platform's service r
 
 The frontend API URL is embedded at build time, so rebuild after changing it. Set `VITE_API_BASE_URL` in `frontend/.env` for local development or in the frontend platform's build environment. Locally, `/api` uses the Vite dev proxy; `VITE_API_PROXY_TARGET` can override its default of `http://localhost:4000`.
 
+### Recruiter verdict form
+
+The custom recruiter form is available at `/verdict`. Set the frontend build-time variable `VITE_N8N_VERDICT_WEBHOOK_URL` to the n8n Webhook node's URL in `frontend/.env` or the frontend hosting platform. This `VITE_` variable is included in the public frontend build, so use it only for the webhook URL; do not put credentials or secrets in it. The n8n webhook must accept cross-origin browser requests from the frontend origin.
+
+Create applicant-specific links by appending URL-encoded `email`, `name`, and `id` parameters; `score` is optional and is forwarded when supplied. For example, in the n8n node that builds the recruiter link:
+
+```text
+https://your-frontend.example.com/verdict?email={{ encodeURIComponent($('fetch existing details of the applicant').item.json['Email address']) }}&name={{ encodeURIComponent($('fetch existing details of the applicant').item.json['First name'] + ' ' + $('fetch existing details of the applicant').item.json['Last name']) }}&score={{ encodeURIComponent($('fetch existing details of the applicant').item.json.Score) }}&id={{ encodeURIComponent($('fetch existing details of the applicant').item.json.submissionId) }}
+```
+
+The form posts JSON containing `name`, `email`, `id`, optional `score`, `interviewStatus` (`Completed` or `No show`), `hiringVerdict` (`Hire`, `Reject`, or `Hold`), and `decisionConfirmed` to the configured webhook. A successful response body from n8n is displayed to the recruiter.
+
 ### Backend
 
 - Root directory: `backend`
