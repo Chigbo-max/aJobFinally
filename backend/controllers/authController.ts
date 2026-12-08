@@ -63,11 +63,19 @@ export const logoutCandidate = async (_req: Request, res: Response) => {
   return res.json({ message: 'Signed out.' });
 };
 
-export const getCandidateDashboard = async (_req: Request, res: Response) => {
+const candidatePageSize = 10;
+
+export const getCandidateDashboard = async (req: Request, res: Response) => {
   if (!isDatabaseConnected()) return res.status(503).json({ message: 'Candidate data is temporarily unavailable.' });
   const candidate = res.locals.candidate as { id: string; fullName: string; email: string };
+  const requestedPage = Number(req.query.page ?? 1);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const candidateFilter = { candidateId: candidate.id };
+  const totalCandidateSubmissions = await CvSubmission.countDocuments(candidateFilter);
+  const totalPages = Math.ceil(totalCandidateSubmissions / candidatePageSize);
+  const currentPage = totalPages ? Math.min(page, totalPages) : 1;
   const [submissions, totalSubmissions, completedSubmissions, activeJobs] = await Promise.all([
-    CvSubmission.find({ candidateId: candidate.id }).sort({ createdAt: -1 }).limit(50).lean(),
+    CvSubmission.find(candidateFilter).sort({ createdAt: -1 }).skip((currentPage - 1) * candidatePageSize).limit(candidatePageSize).lean(),
     CvSubmission.countDocuments(),
     CvSubmission.countDocuments({ status: 'completed' }),
     import('../models/JobPost.js').then(({ JobPost }) => JobPost.countDocuments({ active: true })),
@@ -83,6 +91,18 @@ export const getCandidateDashboard = async (_req: Request, res: Response) => {
       createdAt: submission.createdAt?.toISOString() ?? '',
       processedAt: submission.processedAt?.toISOString(),
     })),
+    pagination: { page: currentPage, limit: candidatePageSize, total: totalCandidateSubmissions, totalPages },
     platform: { totalSubmissions, completedSubmissions, activeJobs },
   });
+};
+
+export const deleteCandidateSubmission = async (req: Request, res: Response) => {
+  if (!isDatabaseConnected()) return res.status(503).json({ message: 'Candidate data is temporarily unavailable.' });
+  const submissionId = req.params.submissionId;
+  if (!submissionId || submissionId.length > 128) return res.status(400).json({ message: 'A valid application ID is required.' });
+
+  const candidate = res.locals.candidate as { id: string };
+  const deleted = await CvSubmission.findOneAndDelete({ submissionId, candidateId: candidate.id }).select('submissionId').lean();
+  if (!deleted) return res.status(404).json({ message: 'Application not found in your account.' });
+  return res.json({ message: 'Application deleted.' });
 };

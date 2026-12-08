@@ -14,7 +14,7 @@ export const api = createApi({
     },
   }),
   endpoints: (builder) => ({
-    getDashboard: builder.query<Dashboard, void>({ query: () => '/dashboard', providesTags: ['Dashboard'] }),
+    getDashboard: builder.query<Dashboard, number>({ query: (page) => `/dashboard?page=${page}`, providesTags: ['Dashboard'] }),
   }),
 });
 

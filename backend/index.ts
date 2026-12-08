@@ -10,6 +10,8 @@ import { candidateRoutes } from './routes/candidateRoutes.js';
 import { cvSubmissionRoutes } from './routes/cvSubmissionRoutes.js';
 import { dashboardRoutes } from './routes/dashboardRoutes.js';
 import { jobPostRoutes } from './routes/jobPostRoutes.js';
+import { recruiterAuthRoutes } from './routes/recruiterAuthRoutes.js';
+import { recruiterRoutes } from './routes/recruiterRoutes.js';
 import { systemRoutes } from './routes/systemRoutes.js';
 
 dotenv.config();
@@ -22,6 +24,8 @@ app.use(express.json({ limit: '300kb' }));
 
 app.use('/api', systemRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/recruiter-auth', recruiterAuthRoutes);
+app.use('/api/recruiter', recruiterRoutes);
 app.use('/api/candidate', candidateRoutes);
 app.use('/api', dashboardRoutes);
 app.use('/api/jobs/open', jobPostRoutes);

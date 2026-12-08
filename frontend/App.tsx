@@ -9,9 +9,12 @@ import './liveDashboard.css';
 export function App() {
   const [tokenDraft, setTokenDraft] = useState('');
   const [authToken, setAuthToken] = useState(sessionStorage.getItem('adminToken') || '');
+  const [submissionsPage, setSubmissionsPage] = useState(1);
   const [loginError, setLoginError] = useState('');
-  const { data, isLoading, isError, error, refetch } = useGetDashboardQuery(undefined, { skip: !authToken });
+  const { data, isLoading, isFetching, isError, error, refetch } = useGetDashboardQuery(submissionsPage, { skip: !authToken });
   const isUnauthorized = isError && 'status' in error && (error.status === 401 || error.status === 403);
+  const submissionsStart = data?.submissions.length ? (data.submissionPagination.page - 1) * data.submissionPagination.limit + 1 : 0;
+  const submissionsEnd = submissionsStart && data ? submissionsStart + data.submissions.length - 1 : 0;
 
   const signIn = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -33,6 +36,7 @@ export function App() {
     sessionStorage.removeItem('adminToken');
     setAuthToken('');
     setTokenDraft('');
+    setSubmissionsPage(1);
   };
 
   if (!authToken || isUnauthorized) return <AdminLogin onSubmit={signIn} token={tokenDraft} setToken={setTokenDraft} error={loginError} loading={isLoading} />;
@@ -52,9 +56,9 @@ export function App() {
       <div className="sidebar-bottom"><button className="nav-item" onClick={signOut}><KeyRound className="nav-icon" />Sign out</button><div className="profile-mini"><div className="avatar">A</div><div><strong>Admin</strong><small>Operations</small></div></div></div>
     </aside>
     <main className="main-content">
-      <header className="topbar"><div className="breadcrumb">Operations <span>/</span> Overview</div><div className="top-actions"><span className={`connection-indicator ${data.databaseConnected ? 'connected' : ''}`}><i />{data.databaseConnected ? 'MongoDB connected' : 'MongoDB disconnected'}</span><button className="icon-button" aria-label="Refresh dashboard" title="Refresh dashboard" onClick={() => void refetch()}><RefreshCw /></button></div></header>
+      <header className="topbar"><div className="breadcrumb">Operations <span>/</span> Overview</div><div className="top-actions"><button type="button" className={`icon-button ${isFetching ? 'is-refreshing' : ''}`} aria-label={isFetching ? 'Refreshing dashboard' : 'Refresh dashboard'} title={isFetching ? 'Refreshing dashboard' : 'Refresh dashboard'} disabled={isFetching} onClick={() => void refetch()}><RefreshCw /></button></div></header>
       <div className="page-wrap live-page-wrap">
-        <section className="welcome-row"><div><p className="eyebrow">LIVE OPERATIONS</p><h1>Submission overview</h1><p className="subhead">Job listings and CV submissions received by your workflow.</p></div><button className="outline-button" onClick={() => void refetch()}><RefreshCw /> Refresh data</button></section>
+        <section className="welcome-row"><div><p className="eyebrow">LIVE OPERATIONS</p><h1>Submission overview</h1><p className="subhead">Job listings and CV submissions received by your workflow.</p></div><button type="button" className={`outline-button ${isFetching ? 'is-refreshing' : ''}`} disabled={isFetching} onClick={() => void refetch()}><RefreshCw /> {isFetching ? 'Refreshing...' : 'Refresh data'}</button></section>
         {!data.databaseConnected && <section className="database-notice" role="status"><ShieldAlert /><div><strong>MongoDB Atlas is not connected</strong><p>Live totals and records appear here once MONGODB_URI is configured and the database connection is available.</p></div><a href="/admin">Manage job posts <ArrowRight /></a></section>}
         <section className="metrics-grid live-metrics" aria-label="Live activity summary">
           <LiveMetric label="CV submissions" value={data.databaseConnected ? data.metrics.submissions : null} icon={<FileText />} tone="blue" />
@@ -65,14 +69,20 @@ export function App() {
         </section>
         <div className="content-grid live-content-grid">
           <section className="jobs-section live-list-section">
-            <div className="section-heading"><div><h2>Recent CV submissions</h2><p>Latest records received by the app</p></div><span className="live-list-count">{data.databaseConnected ? data.submissions.length : '—'}</span></div>
-            {!data.databaseConnected ? <EmptyState icon={<FileText />} title="Waiting for database connection" detail="Submission records will appear here after Atlas connects." /> : data.submissions.length === 0 ? <EmptyState icon={<FileText />} title="No CV submissions yet" detail="New submissions will appear here after a visitor submits their CV." /> : <div className="live-record-list">{data.submissions.map((submission) => <article className="live-record" key={submission.id}><span className="record-icon"><FileText /></span><div className="record-main"><div className="record-heading"><strong>{submission.fullName}</strong><StatusBadge status={submission.status} /></div><p>{submission.email}</p><small>{submission.targetRole || 'No role listed'} · {formatDate(submission.createdAt)}</small></div><button className="record-reference" title={`Copy submission reference ${submission.id}`} aria-label="Copy submission reference" onClick={() => navigator.clipboard?.writeText(submission.id)}><ArrowDownToLine /></button></article>)}</div>}
+            <div className="section-heading"><div><h2>Platform applications</h2><p>All applications, newest first</p></div><span className="live-list-count">{data.databaseConnected ? data.submissionPagination.total : '—'}</span></div>
+            {!data.databaseConnected ? <EmptyState icon={<FileText />} title="Waiting for database connection" detail="Application records will appear here after Atlas connects." /> : data.submissions.length === 0 ? <EmptyState icon={<FileText />} title="No CV submissions yet" detail="New submissions will appear here after a visitor submits their CV." /> : <>
+              <div className="live-record-list">{data.submissions.map((submission) => <article className="live-record" key={submission.id}><span className="record-icon"><FileText /></span><div className="record-main"><div className="record-heading"><strong>{submission.fullName}</strong><StatusBadge status={submission.status} /></div><p>{submission.email}</p><small>{submission.targetRole || 'No role listed'} · {formatDate(submission.createdAt)}</small></div><button className="record-reference" title={`Copy submission reference ${submission.id}`} aria-label="Copy submission reference" onClick={() => navigator.clipboard?.writeText(submission.id)}><ArrowDownToLine /></button></article>)}</div>
+              {data.submissionPagination.totalPages > 1 && <nav className="dashboard-pagination" aria-label="Platform application pages">
+                <span>Showing {submissionsStart}–{submissionsEnd} of {data.submissionPagination.total}</span>
+                <div><button type="button" disabled={isFetching || data.submissionPagination.page <= 1} onClick={() => setSubmissionsPage((page) => page - 1)}>Previous</button><span>Page {data.submissionPagination.page} of {data.submissionPagination.totalPages}</span><button type="button" disabled={isFetching || data.submissionPagination.page >= data.submissionPagination.totalPages} onClick={() => setSubmissionsPage((page) => page + 1)}>Next</button></div>
+              </nav>}
+            </>}
           </section>
           <aside className="right-column live-right-column">
             <section className="activity-panel live-list-section"><div className="section-heading"><div><h2>Job roles</h2><p>Roles created by the admin</p></div><a className="text-button" href="/admin">Manage <ArrowRight /></a></div>
               {!data.databaseConnected ? <EmptyState icon={<BriefcaseBusiness />} title="Waiting for database connection" detail="Saved roles will appear here once Atlas is available." /> : data.jobs.length === 0 ? <EmptyState icon={<BriefcaseBusiness />} title="No job roles created" detail="Create the first role to make it available to visitors." action={<a href="/admin">Create a job role <ArrowRight /></a>} /> : <div className="live-record-list">{data.jobs.map((job) => <article className="live-record job-record" key={job.id}><span className="record-icon"><BriefcaseBusiness /></span><div className="record-main"><div className="record-heading"><strong>{job.title}</strong><StatusBadge status={job.active ? 'active' : 'paused'} /></div><p>{job.company}</p><small>{[job.location, job.employmentType].filter(Boolean).join(' · ')}</small></div></article>)}</div>}
             </section>
-            <section className="dashboard-sync-note"><RefreshCw /><span>Last refreshed {formatDate(data.updatedAt)}</span></section>
+            <section className={`dashboard-sync-note ${isFetching ? 'is-refreshing' : ''}`}><RefreshCw /><span>{isFetching ? 'Refreshing data...' : `Last refreshed ${formatDate(data.updatedAt, true)}`}</span></section>
           </aside>
         </div>
         <Footer variant="admin" />
@@ -97,8 +107,8 @@ function StatusBadge({ status }: { status: string }) {
   return <span className={`submission-status status-${status}`}>{status}</span>;
 }
 
-function formatDate(value: string) {
+function formatDate(value: string, includeSeconds = false) {
   if (!value) return 'Date unavailable';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: includeSeconds ? 'medium' : 'short' });
 }

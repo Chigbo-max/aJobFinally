@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, BriefcaseBusiness, Check, KeyRound, Plus, Power, RefreshCw, Trash2, X } from 'lucide-react';
+import { ArrowLeft, BarChart3, BriefcaseBusiness, Check, KeyRound, Plus, Power, RefreshCw, Trash2, UserRound, X } from 'lucide-react';
 import { Header } from './components/Header';
 import { apiUrl } from './services/apiConfig';
 import './adminJobs.css';
@@ -132,7 +132,7 @@ export function AdminJobsPage() {
   return <div className="admin-page">
     <Header variant="admin"><div className="admin-header-actions"><span className="admin-status"><i /> Admin workspace</span><button className="admin-signout" onClick={signOut}>Sign out</button></div></Header>
     <main className="admin-content">
-      <div className="admin-page-heading"><div><p className="admin-eyebrow">HIRING / ROLE CATALOG</p><h1>Job posts</h1><p>Create the roles candidates can select for CV screening.</p></div><a className="admin-preview-link" href="/">View public intake <ArrowLeft /></a></div>
+      <div className="admin-page-heading"><div><p className="admin-eyebrow">HIRING / ROLE CATALOG</p><h1>Job posts</h1><p>Create the roles candidates can select for CV screening.</p></div><div className="admin-heading-links"><a className="admin-preview-link" href="/dashboard">Application overview <BarChart3 /></a><a className="admin-preview-link" href="/admin/recruiters">Manage recruiters <UserRound /></a><a className="admin-preview-link" href="/">View public intake <ArrowLeft /></a></div></div>
       <div className="admin-columns">
         <section className="job-create-section">
           <div className="admin-section-title"><span className="admin-section-icon"><Plus /></span><div><h2>Create a job post</h2><p>Active roles appear in the candidate intake form.</p></div></div>

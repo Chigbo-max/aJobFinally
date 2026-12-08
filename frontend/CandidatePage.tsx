@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, BriefcaseBusiness, Check, Clock3, KeyRound, LogOut, RefreshCw, ShieldCheck, UserRound } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, Check, ChevronLeft, ChevronRight, Clock3, KeyRound, LogOut, RefreshCw, ShieldCheck, Trash2, UserRound } from 'lucide-react';
 import './candidate.css';
 import './candidateComponents.css';
 import { Footer } from './components/Footer';
@@ -8,7 +8,7 @@ import { apiUrl } from './services/apiConfig';
 
 type Mode = 'login' | 'register' | 'dashboard';
 type CandidateSubmission = { id: string; targetRole: string; status: string; result?: Record<string, unknown>; error?: string; createdAt: string; processedAt?: string };
-type CandidateDashboard = { candidate: { id: string; fullName: string; email: string }; submissions: CandidateSubmission[]; platform: { totalSubmissions: number; completedSubmissions: number; activeJobs: number } };
+type CandidateDashboard = { candidate: { id: string; fullName: string; email: string }; submissions: CandidateSubmission[]; pagination: { page: number; limit: number; total: number; totalPages: number }; platform: { totalSubmissions: number; completedSubmissions: number; activeJobs: number } };
 
 export function CandidatePage({ initialMode }: { initialMode: 'login' | 'register' }) {
   const queryToken = new URLSearchParams(window.location.search).get('token') || '';
@@ -19,21 +19,37 @@ export function CandidatePage({ initialMode }: { initialMode: 'login' | 'registe
   const [dashboard, setDashboard] = useState<CandidateDashboard | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [dashboardError, setDashboardError] = useState('');
+  const [dashboardNotice, setDashboardNotice] = useState('');
+  const [deletingId, setDeletingId] = useState('');
 
-  const loadDashboard = async (sessionToken: string) => {
+  const loadDashboard = async (sessionToken: string, page = 1) => {
     setLoading(true);
+    setDashboardError('');
     try {
-      const response = await fetch(apiUrl('candidate/dashboard'), { headers: { authorization: `Bearer ${sessionToken}` } });
+      const response = await fetch(apiUrl(`candidate/dashboard?page=${page}`), { headers: { authorization: `Bearer ${sessionToken}` } });
       const data = await response.json() as CandidateDashboard & { message?: string };
-      if (!response.ok) throw new Error(data.message || 'Could not load your dashboard.');
+      if (!response.ok) {
+        if (response.status === 401) {
+          sessionStorage.removeItem('candidateToken');
+          setToken('');
+          setDashboard(null);
+          setMode('login');
+          setError(data.message || 'Please sign in again.');
+        } else {
+          setDashboardError(data.message || 'Could not load your applications.');
+          if (mode !== 'dashboard') setError(data.message || 'Could not load your dashboard.');
+        }
+        return;
+      }
       setDashboard(data);
       setToken(sessionToken);
       setMode('dashboard');
+      setError('');
     } catch (loadError) {
-      sessionStorage.removeItem('candidateToken');
-      setToken('');
-      setMode(initialMode);
-      setError(loadError instanceof Error ? loadError.message : 'Could not load your dashboard.');
+      const message = loadError instanceof Error ? loadError.message : 'Could not load your applications.';
+      setDashboardError(message);
+      if (mode !== 'dashboard') setError(message);
     } finally { setLoading(false); }
   };
 
@@ -70,7 +86,72 @@ export function CandidatePage({ initialMode }: { initialMode: 'login' | 'registe
     setMode('login');
   };
 
-  if (mode === 'dashboard' && dashboard) return <div className="candidate-page"><Header variant="candidate"><button className="candidate-signout" onClick={signOut}><LogOut /> Sign out</button></Header><main className="candidate-main"><div className="candidate-welcome"><div><p className="candidate-eyebrow">CANDIDATE PORTAL</p><h1>Welcome back, {dashboard.candidate.fullName.split(' ')[0]}.</h1><p>Your applications and screening progress, all in one place.</p></div><button className="candidate-refresh" onClick={() => void loadDashboard(token)} disabled={loading}><RefreshCw /> Refresh</button></div><section className="candidate-metrics"><CandidateMetric label="Your applications" value={dashboard.submissions.length} icon={<BriefcaseBusiness />} /><CandidateMetric label="Platform applications" value={dashboard.platform.totalSubmissions} icon={<UserRound />} /><CandidateMetric label="Completed screenings" value={dashboard.platform.completedSubmissions} icon={<Check />} /><CandidateMetric label="Open roles" value={dashboard.platform.activeJobs} icon={<Clock3 />} /></section><section className="candidate-submissions"><div className="candidate-section-heading"><div><h2>Your applications</h2><p>Screening status and results</p></div><span>{dashboard.submissions.length}</span></div>{dashboard.submissions.length === 0 ? <div className="candidate-empty"><BriefcaseBusiness /><strong>No applications linked yet</strong><p>When you apply with this email address, your applications will appear here.</p><a href="/">Browse open jobs <ArrowRight /></a></div> : <div className="candidate-application-list">{dashboard.submissions.map((submission) => <article className="candidate-application" key={submission.id}><div className="candidate-app-top"><div><h3>{submission.targetRole}</h3><small>Applied {relativeDate(submission.createdAt)}</small></div><span className={`candidate-status status-${submission.status}`}>{submission.status}</span></div>{submission.error && <p className="candidate-result-error">{submission.error}</p>}{submission.result && <div className="candidate-result"><h4>{submission.status === 'processing' ? 'Workflow update' : 'Screening results'}</h4><ResultFields value={submission.result} /></div>}</article>)}</div>}</section><p className="candidate-email-note"><ShieldCheck /> Signed in as {dashboard.candidate.email}</p></main><Footer variant="candidate" /></div>;
+  const deleteApplication = async (submission: CandidateSubmission) => {
+    const activeWorkflowWarning = submission.status === 'queued' || submission.status === 'processing'
+      ? ' Any screening already in progress will continue, but its result will no longer be saved in your portal.'
+      : '';
+    if (!window.confirm(`Permanently delete your application for ${submission.targetRole || 'this role'}?${activeWorkflowWarning}`)) return;
+    setDeletingId(submission.id);
+    setDashboardError('');
+    setDashboardNotice('');
+    try {
+      const response = await fetch(apiUrl(`candidate/submissions/${encodeURIComponent(submission.id)}`), {
+        method: 'DELETE',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      const result = await response.json() as { message?: string };
+      if (!response.ok) throw new Error(result.message || 'Could not delete this application.');
+
+      const currentPage = dashboard?.pagination.page ?? 1;
+      const targetPage = dashboard && dashboard.submissions.length === 1 && currentPage > 1 ? currentPage - 1 : currentPage;
+      setDashboardNotice(result.message || 'Application deleted.');
+      await loadDashboard(token, targetPage);
+    } catch (deleteError) {
+      setDashboardError(deleteError instanceof Error ? deleteError.message : 'Could not delete this application.');
+    } finally {
+      setDeletingId('');
+    }
+  };
+
+  if (mode === 'dashboard' && dashboard) return <div className="candidate-page">
+    <Header variant="candidate"><button className="candidate-signout" onClick={signOut}><LogOut /> Sign out</button></Header>
+    <main className="candidate-main">
+      <div className="candidate-welcome">
+        <div><p className="candidate-eyebrow">CANDIDATE PORTAL</p><h1>Welcome back, {dashboard.candidate.fullName.split(' ')[0]}.</h1><p>Your applications and screening progress, all in one place.</p></div>
+        <button className="candidate-refresh" onClick={() => void loadDashboard(token, dashboard.pagination.page)} disabled={loading}><RefreshCw /> Refresh</button>
+      </div>
+      <section className="candidate-metrics">
+        <CandidateMetric label="Your applications" value={dashboard.pagination.total} icon={<BriefcaseBusiness />} />
+        <CandidateMetric label="Platform applications" value={dashboard.platform.totalSubmissions} icon={<UserRound />} />
+        <CandidateMetric label="Completed screenings" value={dashboard.platform.completedSubmissions} icon={<Check />} />
+        <CandidateMetric label="Open roles" value={dashboard.platform.activeJobs} icon={<Clock3 />} />
+      </section>
+      <section className="candidate-submissions">
+        <div className="candidate-section-heading"><div><h2>Your applications</h2><p>Screening status and results</p></div><span>{dashboard.pagination.total}</span></div>
+        {dashboardNotice && <p className="candidate-notice" role="status">{dashboardNotice}</p>}
+        {dashboardError && <p className="candidate-auth-error" role="alert">{dashboardError}</p>}
+        {dashboard.submissions.length === 0 ? <div className="candidate-empty"><BriefcaseBusiness /><strong>No applications linked yet</strong><p>When you apply with this email address, your applications will appear here.</p><a href="/">Browse open jobs <ArrowRight /></a></div> : <>
+          <div className="candidate-application-list">{dashboard.submissions.map((submission) => <article className="candidate-application" key={submission.id}>
+            <div className="candidate-app-top">
+              <div><h3>{submission.targetRole || 'Application'}</h3><small>Applied {relativeDate(submission.createdAt)}</small></div>
+              <div className="candidate-app-actions"><span className={`candidate-status status-${submission.status}`}>{submission.status}</span><button className="candidate-delete" type="button" disabled={Boolean(deletingId) || loading} onClick={() => void deleteApplication(submission)} aria-label={`Delete application for ${submission.targetRole || 'this role'}`} title="Delete application"><Trash2 /></button></div>
+            </div>
+            {submission.error && <p className="candidate-result-error">{submission.error}</p>}
+            {submission.result && <div className="candidate-result"><h4>{submission.status === 'processing' ? 'Workflow update' : 'Screening results'}</h4><ResultFields value={submission.result} /></div>}
+          </article>)}</div>
+          {dashboard.pagination.totalPages > 1 && <nav className="candidate-pagination" aria-label="Application pages">
+            <button type="button" disabled={loading || dashboard.pagination.page <= 1} onClick={() => void loadDashboard(token, dashboard.pagination.page - 1)}><ChevronLeft /> Previous</button>
+            <span>Page {dashboard.pagination.page} of {dashboard.pagination.totalPages}</span>
+            <button type="button" disabled={loading || dashboard.pagination.page >= dashboard.pagination.totalPages} onClick={() => void loadDashboard(token, dashboard.pagination.page + 1)}>Next <ChevronRight /></button>
+          </nav>}
+        </>}
+      </section>
+      <p className="candidate-email-note"><ShieldCheck /> Signed in as {dashboard.candidate.email}</p>
+    </main>
+    <Footer variant="candidate" />
+  </div>;
+
+  if (mode === 'dashboard') return <main className="candidate-auth-page"><div className="candidate-auth"><p className="candidate-eyebrow">CANDIDATE PORTAL</p><h1>{loading ? 'Loading your applications...' : 'Applications unavailable'}</h1>{dashboardError && <p className="candidate-auth-error" role="alert">{dashboardError}</p>}<button className="candidate-auth-submit" onClick={() => void loadDashboard(token)}>Try again <RefreshCw /></button></div></main>;
 
   return <div className="candidate-auth-page">
     <Header><nav><a href="/">Browse jobs <ArrowRight /></a></nav></Header>

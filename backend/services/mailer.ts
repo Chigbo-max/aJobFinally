@@ -155,3 +155,45 @@ export const sendApplicationConfirmation = async ({
     `,
   });
 };
+
+export const sendRecruiterInvite = async ({
+  to,
+  fullName,
+  inviteUrl,
+  expiresAt,
+}: {
+  to: string;
+  fullName: string;
+  inviteUrl: string;
+  expiresAt: Date;
+}) => {
+  const safeName = escapeHtml(fullName);
+  const safeUrl = escapeHtml(inviteUrl);
+  const expiration = expiresAt.toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+
+  return sendMail({
+    to,
+    subject: 'Set up your aJobFinally recruiter account',
+    text: [
+      `Hello ${fullName},`,
+      '',
+      'An admin invited you to submit recruiter verdicts on aJobFinally.',
+      `Set your password using this one-time link: ${inviteUrl}`,
+      `This link expires on ${expiration} UTC.`,
+      '',
+      'If you were not expecting this invitation, you can ignore this email.',
+      '',
+      'The aJobFinally team',
+    ].join('\n'),
+    html: `
+      <div style="font-family:Arial,sans-serif;color:#20382e;line-height:1.6;max-width:560px;margin:0 auto">
+        <h1 style="margin:0 0 20px;font-size:22px">Recruiter account invitation</h1>
+        <p style="margin:0 0 16px">Hello ${safeName},</p>
+        <p style="margin:0 0 20px">An admin invited you to submit recruiter verdicts on aJobFinally. Set a password to activate your account.</p>
+        <p style="margin:0 0 20px"><a href="${safeUrl}" style="display:inline-block;background:#b8d85c;color:#1c3428;padding:12px 18px;text-decoration:none;border-radius:4px;font-weight:bold">Set up recruiter account</a></p>
+        <p style="margin:0 0 20px;color:#66776d;font-size:13px">This one-time link expires on ${escapeHtml(expiration)} UTC.</p>
+        <p style="margin:0;color:#66776d;font-size:13px">If you were not expecting this invitation, you can ignore this email.</p>
+      </div>
+    `,
+  });
+};
